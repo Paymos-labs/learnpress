@@ -14,8 +14,8 @@ class Gateway extends \LP_Gateway_Abstract
     public function __construct()
     {
         $this->id = 'paymos';
-        $this->method_title = self::translate('Paymos Stablecoins');
-        $this->method_description = self::translate('Accept USDT, USDC, USD1, DAI stablecoins and gold-backed XAUT via Paymos Hosted Checkout.');
+        $this->method_title = __('Paymos Stablecoins', 'paymos-stablecoin-payments-for-learnpress');
+        $this->method_description = __('Accept USDT, USDC, USD1, DAI stablecoins and gold-backed XAUT via Paymos Hosted Checkout.', 'paymos-stablecoin-payments-for-learnpress');
         $this->icon = '';
 
         $parentClass = get_parent_class($this);
@@ -26,13 +26,13 @@ class Gateway extends \LP_Gateway_Abstract
         $settings = CredentialStore::settings();
         if (empty($this->title)) {
             $savedTitle = isset($settings['title']) && is_string($settings['title']) ? trim($settings['title']) : '';
-            $this->title = $savedTitle !== '' ? $savedTitle : self::translate('Pay with Stablecoins (Paymos)');
+            $this->title = $savedTitle !== '' ? $savedTitle : __('Pay with Stablecoins (Paymos)', 'paymos-stablecoin-payments-for-learnpress');
         }
         if (empty($this->description)) {
             $savedDescription = isset($settings['description']) && is_string($settings['description']) ? trim($settings['description']) : '';
             $this->description = $savedDescription !== ''
                 ? $savedDescription
-                : self::translate('Pay securely with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.');
+                : __('Pay securely with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.', 'paymos-stablecoin-payments-for-learnpress');
         }
     }
 
@@ -58,106 +58,106 @@ class Gateway extends \LP_Gateway_Abstract
 
         $settings = [
             [
-                'title' => self::translate('Enable'),
+                'title' => __('Enable', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[enable]',
                 'default' => 'no',
                 'type' => 'checkbox',
-                'desc' => self::translate('Enable Paymos Stablecoin Payments for LearnPress checkout.'),
+                'desc' => __('Enable Paymos Stablecoin Payments for LearnPress checkout.', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Title'),
+                'title' => __('Title', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[title]',
-                'default' => self::translate('Pay with Stablecoins (Paymos)'),
+                'default' => __('Pay with Stablecoins (Paymos)', 'paymos-stablecoin-payments-for-learnpress'),
                 'type' => 'text',
-                'desc' => self::translate('Payment method label shown to students during checkout.'),
+                'desc' => __('Payment method label shown to students during checkout.', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Description'),
+                'title' => __('Description', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[description]',
-                'default' => self::translate('Pay with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.'),
+                'default' => __('Pay with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.', 'paymos-stablecoin-payments-for-learnpress'),
                 'type' => 'textarea',
-                'desc' => self::translate('Instructions displayed when Paymos is selected at checkout.'),
+                'desc' => __('Instructions displayed when Paymos is selected at checkout.', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Environment'),
+                'title' => __('Environment', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[environment]',
                 'default' => 'sandbox',
                 'type' => 'select',
                 'options' => [
-                    'sandbox' => self::translate('Sandbox (Testnet)'),
-                    'live' => self::translate('Live (Production)'),
+                    'sandbox' => __('Sandbox (Testnet)', 'paymos-stablecoin-payments-for-learnpress'),
+                    'live' => __('Live (Production)', 'paymos-stablecoin-payments-for-learnpress'),
                 ],
-                'desc' => self::translate('Select Sandbox for test keys (pk_test_*) or Live for production keys (pk_live_*). Webhook endpoint: ') . $escapedWebhookUrl,
+                'desc' => __('Select Sandbox for test keys (pk_test_*) or Live for production keys (pk_live_*). Webhook endpoint: ', 'paymos-stablecoin-payments-for-learnpress') . $escapedWebhookUrl,
             ],
             [
-                'title' => self::translate('Sandbox Project ID'),
+                'title' => __('Sandbox Project ID', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[sandbox_project_id]',
                 'default' => '',
                 'type' => 'text',
-                'desc' => self::translate('Paymos Sandbox Project ID (prj_*).'),
+                'desc' => __('Paymos Sandbox Project ID (prj_*).', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Sandbox Payment API Key'),
+                'title' => __('Sandbox Payment API Key', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[sandbox_api_key]',
                 'default' => '',
                 'type' => 'text',
-                'desc' => self::translate('Paymos Sandbox Payment API Key (pk_test_*). Payout keys (rk_*) are not accepted.'),
+                'desc' => __('Paymos Sandbox Payment API Key (pk_test_*). Payout keys (rk_*) are not accepted.', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Sandbox Payment API Secret'),
+                'title' => __('Sandbox Payment API Secret', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[sandbox_api_secret]',
                 'default' => '',
                 'value' => '',
                 'type' => 'password',
                 'desc' => $sandboxApiSecretSaved
-                    ? self::translate('Saved (encrypted). Leave blank to keep the current Sandbox API secret, or enter a new sk_test_* secret to replace it.')
-                    : self::translate('Not saved. Enter your Paymos Sandbox Payment API secret (sk_test_*).'),
+                    ? __('Saved (encrypted). Leave blank to keep the current Sandbox API secret, or enter a new sk_test_* secret to replace it.', 'paymos-stablecoin-payments-for-learnpress')
+                    : __('Not saved. Enter your Paymos Sandbox Payment API secret (sk_test_*).', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Sandbox Webhook Secret'),
+                'title' => __('Sandbox Webhook Secret', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[sandbox_webhook_secret]',
                 'default' => '',
                 'value' => '',
                 'type' => 'password',
                 'desc' => ($sandboxWebhookSecretSaved
-                    ? self::translate('Saved (encrypted). Leave blank to keep the current Sandbox webhook secret, or enter a new whsec_* secret.')
-                    : self::translate('Not saved. Enter your Paymos Sandbox webhook secret (whsec_*).'))
-                    . ' ' . self::translate('Configure this webhook URL in Paymos: ') . $escapedWebhookUrl,
+                    ? __('Saved (encrypted). Leave blank to keep the current Sandbox webhook secret, or enter a new whsec_* secret.', 'paymos-stablecoin-payments-for-learnpress')
+                    : __('Not saved. Enter your Paymos Sandbox webhook secret (whsec_*).', 'paymos-stablecoin-payments-for-learnpress'))
+                    . ' ' . __('Configure this webhook URL in Paymos: ', 'paymos-stablecoin-payments-for-learnpress') . $escapedWebhookUrl,
             ],
             [
-                'title' => self::translate('Live Project ID'),
+                'title' => __('Live Project ID', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[live_project_id]',
                 'default' => '',
                 'type' => 'text',
-                'desc' => self::translate('Paymos Live Project ID (prj_*).'),
+                'desc' => __('Paymos Live Project ID (prj_*).', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Live Payment API Key'),
+                'title' => __('Live Payment API Key', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[live_api_key]',
                 'default' => '',
                 'type' => 'text',
-                'desc' => self::translate('Paymos Live Payment API Key (pk_live_*). Payout keys (rk_*) are not accepted.'),
+                'desc' => __('Paymos Live Payment API Key (pk_live_*). Payout keys (rk_*) are not accepted.', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Live Payment API Secret'),
+                'title' => __('Live Payment API Secret', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[live_api_secret]',
                 'default' => '',
                 'value' => '',
                 'type' => 'password',
                 'desc' => $liveApiSecretSaved
-                    ? self::translate('Saved (encrypted). Leave blank to keep the current Live API secret, or enter a new sk_live_* secret to replace it.')
-                    : self::translate('Not saved. Enter your Paymos Live Payment API secret (sk_live_*).'),
+                    ? __('Saved (encrypted). Leave blank to keep the current Live API secret, or enter a new sk_live_* secret to replace it.', 'paymos-stablecoin-payments-for-learnpress')
+                    : __('Not saved. Enter your Paymos Live Payment API secret (sk_live_*).', 'paymos-stablecoin-payments-for-learnpress'),
             ],
             [
-                'title' => self::translate('Live Webhook Secret'),
+                'title' => __('Live Webhook Secret', 'paymos-stablecoin-payments-for-learnpress'),
                 'id' => '[live_webhook_secret]',
                 'default' => '',
                 'value' => '',
                 'type' => 'password',
                 'desc' => ($liveWebhookSecretSaved
-                    ? self::translate('Saved (encrypted). Leave blank to keep the current Live webhook secret, or enter a new whsec_* secret.')
-                    : self::translate('Not saved. Enter your Paymos Live webhook secret (whsec_*).'))
-                    . ' ' . self::translate('Configure this webhook URL in Paymos: ') . $escapedWebhookUrl,
+                    ? __('Saved (encrypted). Leave blank to keep the current Live webhook secret, or enter a new whsec_* secret.', 'paymos-stablecoin-payments-for-learnpress')
+                    : __('Not saved. Enter your Paymos Live webhook secret (whsec_*).', 'paymos-stablecoin-payments-for-learnpress'))
+                    . ' ' . __('Configure this webhook URL in Paymos: ', 'paymos-stablecoin-payments-for-learnpress') . $escapedWebhookUrl,
             ],
         ];
 
@@ -175,13 +175,9 @@ class Gateway extends \LP_Gateway_Abstract
     {
         $description = is_string($this->description) && trim($this->description) !== ''
             ? trim($this->description)
-            : self::translate('Pay with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.');
+            : __('Pay with USDT, USDC, USD1, DAI, or gold-backed XAUT on Paymos Hosted Checkout.', 'paymos-stablecoin-payments-for-learnpress');
 
-        $escapedText = function_exists('esc_html')
-            ? (string) esc_html($description)
-            : htmlspecialchars($description, ENT_QUOTES, 'UTF-8');
-
-        $html = '<p class="paymos-lp-payment-description">' . $escapedText . '</p>';
+        $html = '<p class="paymos-lp-payment-description">' . esc_html($description) . '</p>';
 
         if (function_exists('wp_kses_post')) {
             return (string) wp_kses_post($html);
@@ -197,14 +193,5 @@ class Gateway extends \LP_Gateway_Abstract
     public function process_payment($order_id): array
     {
         return Checkout::start((int) $order_id, $this);
-    }
-
-    private static function translate(string $text): string
-    {
-        if (function_exists('__')) {
-            return (string) __($text, 'paymos-stablecoin-payments-for-learnpress');
-        }
-
-        return $text;
     }
 }

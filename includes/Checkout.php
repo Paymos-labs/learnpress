@@ -232,7 +232,7 @@ final class Checkout
             return false;
         }
 
-        $parts = parse_url($url);
+        $parts = wp_parse_url($url);
         if (!is_array($parts) || !isset($parts['scheme'], $parts['host'], $parts['path'])) {
             return false;
         }

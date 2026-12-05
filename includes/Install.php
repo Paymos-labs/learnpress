@@ -23,7 +23,7 @@ final class Install
     public static function tableName(string $suffix): string
     {
         if (!isset(self::TABLE_SUFFIXES[$suffix])) {
-            throw new \InvalidArgumentException('Unknown Paymos LearnPress table suffix: ' . $suffix);
+            throw new \InvalidArgumentException('Unknown Paymos LearnPress table suffix.');
         }
 
         global $wpdb;
@@ -119,13 +119,12 @@ final class Install
     public static function activate(bool $networkWide = false): void
     {
         if ($networkWide) {
-            $message = function_exists('esc_html__')
-                ? esc_html__('Activate Paymos Stablecoin Payments for LearnPress separately on each WordPress site.', 'paymos-stablecoin-payments-for-learnpress')
-                : 'Activate Paymos Stablecoin Payments for LearnPress separately on each WordPress site.';
             if (function_exists('wp_die')) {
-                wp_die($message);
+                wp_die(
+                    esc_html__('Activate Paymos Stablecoin Payments for LearnPress separately on each WordPress site.', 'paymos-stablecoin-payments-for-learnpress')
+                );
             }
-            throw new \RuntimeException($message);
+            throw new \RuntimeException('Activate Paymos Stablecoin Payments for LearnPress separately on each WordPress site.');
         }
 
         if (!function_exists('dbDelta') && defined('ABSPATH')) {

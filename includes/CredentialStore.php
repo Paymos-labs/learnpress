@@ -347,7 +347,7 @@ final class CredentialStore
             return self::SECRET_OPTION_SANDBOX;
         }
 
-        throw new \InvalidArgumentException('Unsupported Paymos environment: ' . $environment);
+        throw new \InvalidArgumentException('Unsupported Paymos environment.');
     }
 
     private static function aad(string $environment, int $blogId): string

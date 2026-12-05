@@ -29,8 +29,8 @@ final class RefundAdmin
 
         add_submenu_page(
             'learn_press',
-            self::translate('Paymos Refunds'),
-            self::translate('Paymos Refunds'),
+            __('Paymos Refunds', 'paymos-stablecoin-payments-for-learnpress'),
+            __('Paymos Refunds', 'paymos-stablecoin-payments-for-learnpress'),
             'manage_options',
             self::MENU_SLUG,
             [self::class, 'renderPage']
@@ -69,11 +69,11 @@ final class RefundAdmin
             'createUrl' => $createUrl,
             'syncUrl' => $syncUrl,
             'nonce' => function_exists('wp_create_nonce') ? (string) wp_create_nonce('wp_rest') : '',
-            'confirmFull' => self::translate('Initiate a full Paymos refund for this LearnPress order? Paymos calculates the amount and returns funds to the original sender.'),
-            'confirmOverpayment' => self::translate('Initiate a Paymos overpayment refund? Only the excess amount is returned and the LearnPress order stays completed.'),
-            'working' => self::translate('Processing Paymos refund request...'),
-            'failed' => self::translate('Paymos refund request failed. Please review the message and try again.'),
-            'succeeded' => self::translate('Paymos refund updated. Reloading...'),
+            'confirmFull' => __('Initiate a full Paymos refund for this LearnPress order? Paymos calculates the amount and returns funds to the original sender.', 'paymos-stablecoin-payments-for-learnpress'),
+            'confirmOverpayment' => __('Initiate a Paymos overpayment refund? Only the excess amount is returned and the LearnPress order stays completed.', 'paymos-stablecoin-payments-for-learnpress'),
+            'working' => __('Processing Paymos refund request...', 'paymos-stablecoin-payments-for-learnpress'),
+            'failed' => __('Paymos refund request failed. Please review the message and try again.', 'paymos-stablecoin-payments-for-learnpress'),
+            'succeeded' => __('Paymos refund updated. Reloading...', 'paymos-stablecoin-payments-for-learnpress'),
         ]);
     }
 
@@ -81,18 +81,22 @@ final class RefundAdmin
     {
         if (function_exists('current_user_can') && !current_user_can('manage_options')) {
             if (function_exists('wp_die')) {
-                wp_die(self::escHtml(self::translate('You do not have permission to manage Paymos refunds.')), '', ['response' => 403]);
+                wp_die(
+                    esc_html__('You do not have permission to manage Paymos refunds.', 'paymos-stablecoin-payments-for-learnpress'),
+                    '',
+                    ['response' => 403]
+                );
             }
 
             return;
         }
 
         echo '<div class="wrap" id="paymos-lp-refunds">';
-        echo '<h1>' . self::escHtml(self::translate('Paymos Refunds for LearnPress')) . '</h1>';
+        echo '<h1>' . esc_html__('Paymos Refunds for LearnPress', 'paymos-stablecoin-payments-for-learnpress') . '</h1>';
 
         if (!Install::ready()) {
             echo '<div class="notice notice-warning"><p>'
-                . self::escHtml(self::translate('Paymos LearnPress database tables are not initialized yet.'))
+                . esc_html__('Paymos LearnPress database tables are not initialized yet.', 'paymos-stablecoin-payments-for-learnpress')
                 . '</p></div></div>';
 
             return;
@@ -104,18 +108,18 @@ final class RefundAdmin
 
         echo '<div class="notice" id="paymos-lp-refund-notice" hidden="hidden"><p></p></div>';
 
-        echo '<h2>' . self::escHtml(self::translate('Settled Paymos Orders')) . '</h2>';
+        echo '<h2>' . esc_html__('Settled Paymos Orders', 'paymos-stablecoin-payments-for-learnpress') . '</h2>';
         if ($attempts === []) {
-            echo '<p>' . self::escHtml(self::translate('No settled Paymos orders found yet.')) . '</p>';
+            echo '<p>' . esc_html__('No settled Paymos orders found yet.', 'paymos-stablecoin-payments-for-learnpress') . '</p>';
         } else {
             echo '<table class="widefat striped">';
             echo '<thead><tr>';
-            echo '<th>' . self::escHtml(self::translate('Order ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Invoice ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Environment')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Amount')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Status')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Actions')) . '</th>';
+            echo '<th>' . esc_html__('Order ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Invoice ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Environment', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Amount', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Status', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Actions', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
             echo '</tr></thead><tbody>';
 
             foreach ($attempts as $attempt) {
@@ -129,22 +133,22 @@ final class RefundAdmin
                 $hasOverpayment = RefundStore::hasActiveOrCompleted($blogId, $orderId, RefundStates::OVERPAYMENT);
 
                 echo '<tr>';
-                echo '<td>#' . self::escHtml((string) $orderId) . '</td>';
-                echo '<td><code>' . self::escHtml($invoiceId) . '</code></td>';
-                echo '<td>' . self::escHtml($environment) . '</td>';
-                echo '<td>' . self::escHtml($amount) . '</td>';
-                echo '<td>' . self::escHtml($status) . '</td>';
+                echo '<td>#' . esc_html((string) $orderId) . '</td>';
+                echo '<td><code>' . esc_html($invoiceId) . '</code></td>';
+                echo '<td>' . esc_html($environment) . '</td>';
+                echo '<td>' . esc_html($amount) . '</td>';
+                echo '<td>' . esc_html($status) . '</td>';
                 echo '<td>';
                 echo '<button type="button" class="button paymos-lp-refund-create" data-order-id="'
-                    . self::escAttr((string) $orderId) . '" data-mode="full"'
+                    . esc_attr((string) $orderId) . '" data-mode="full"'
                     . ($hasFull ? ' disabled="disabled"' : '') . '>'
-                    . self::escHtml(self::translate('Full Refund')) . '</button> ';
+                    . esc_html__('Full Refund', 'paymos-stablecoin-payments-for-learnpress') . '</button> ';
 
                 if ($status === 'paid_over') {
                     echo '<button type="button" class="button paymos-lp-refund-create" data-order-id="'
-                        . self::escAttr((string) $orderId) . '" data-mode="overpayment"'
+                        . esc_attr((string) $orderId) . '" data-mode="overpayment"'
                         . ($hasOverpayment ? ' disabled="disabled"' : '') . '>'
-                        . self::escHtml(self::translate('Overpayment Refund')) . '</button>';
+                        . esc_html__('Overpayment Refund', 'paymos-stablecoin-payments-for-learnpress') . '</button>';
                 }
 
                 echo '</td>';
@@ -154,21 +158,21 @@ final class RefundAdmin
             echo '</tbody></table>';
         }
 
-        echo '<h2>' . self::escHtml(self::translate('Refund Records')) . '</h2>';
+        echo '<h2>' . esc_html__('Refund Records', 'paymos-stablecoin-payments-for-learnpress') . '</h2>';
         if ($refunds === []) {
-            echo '<p>' . self::escHtml(self::translate('No Paymos refunds recorded yet.')) . '</p>';
+            echo '<p>' . esc_html__('No Paymos refunds recorded yet.', 'paymos-stablecoin-payments-for-learnpress') . '</p>';
         } else {
             echo '<table class="widefat striped">';
             echo '<thead><tr>';
-            echo '<th>' . self::escHtml(self::translate('Refund ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Order ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Invoice ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Mode')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Withdrawal ID')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Amount')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Status')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Projected')) . '</th>';
-            echo '<th>' . self::escHtml(self::translate('Actions')) . '</th>';
+            echo '<th>' . esc_html__('Refund ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Order ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Invoice ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Mode', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Withdrawal ID', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Amount', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Status', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Projected', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
+            echo '<th>' . esc_html__('Actions', 'paymos-stablecoin-payments-for-learnpress') . '</th>';
             echo '</tr></thead><tbody>';
 
             foreach ($refunds as $refund) {
@@ -180,22 +184,22 @@ final class RefundAdmin
                 $amountStr = trim((string) $refund['amount'] . ' ' . strtoupper((string) $refund['currency']));
                 $status = (string) $refund['status'];
                 $projected = (int) $refund['projected'] === 1
-                    ? self::translate('Yes')
-                    : self::translate('No');
+                    ? __('Yes', 'paymos-stablecoin-payments-for-learnpress')
+                    : __('No', 'paymos-stablecoin-payments-for-learnpress');
 
                 echo '<tr>';
-                echo '<td>#' . self::escHtml((string) $refundId) . '</td>';
-                echo '<td>#' . self::escHtml((string) $orderId) . '</td>';
-                echo '<td><code>' . self::escHtml($invoiceId) . '</code></td>';
-                echo '<td>' . self::escHtml($mode) . '</td>';
-                echo '<td><code>' . self::escHtml($withdrawalId !== '' ? $withdrawalId : '-') . '</code></td>';
-                echo '<td>' . self::escHtml($amountStr !== '' ? $amountStr : '-') . '</td>';
-                echo '<td>' . self::escHtml($status) . '</td>';
-                echo '<td>' . self::escHtml($projected) . '</td>';
+                echo '<td>#' . esc_html((string) $refundId) . '</td>';
+                echo '<td>#' . esc_html((string) $orderId) . '</td>';
+                echo '<td><code>' . esc_html($invoiceId) . '</code></td>';
+                echo '<td>' . esc_html($mode) . '</td>';
+                echo '<td><code>' . esc_html($withdrawalId !== '' ? $withdrawalId : '-') . '</code></td>';
+                echo '<td>' . esc_html($amountStr !== '' ? $amountStr : '-') . '</td>';
+                echo '<td>' . esc_html($status) . '</td>';
+                echo '<td>' . esc_html($projected) . '</td>';
                 echo '<td>';
                 echo '<button type="button" class="button paymos-lp-refund-sync" data-refund-id="'
-                    . self::escAttr((string) $refundId) . '">'
-                    . self::escHtml(self::translate('Sync Status')) . '</button>';
+                    . esc_attr((string) $refundId) . '">'
+                    . esc_html__('Sync Status', 'paymos-stablecoin-payments-for-learnpress') . '</button>';
                 echo '</td>';
                 echo '</tr>';
             }
@@ -204,32 +208,5 @@ final class RefundAdmin
         }
 
         echo '</div>';
-    }
-
-    private static function translate(string $text): string
-    {
-        if (function_exists('__')) {
-            return (string) __($text, 'paymos-stablecoin-payments-for-learnpress');
-        }
-
-        return $text;
-    }
-
-    private static function escHtml(string $value): string
-    {
-        if (function_exists('esc_html')) {
-            return (string) esc_html($value);
-        }
-
-        return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
-    }
-
-    private static function escAttr(string $value): string
-    {
-        if (function_exists('esc_attr')) {
-            return (string) esc_attr($value);
-        }
-
-        return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
     }
 }
