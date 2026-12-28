@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PaymosLearnPress;
 
+use PaymosLearnPressVendor\Paymos\Plugin\EnvironmentGuard;
 use PaymosLearnPressVendor\Paymos\Plugin\InvoiceReverseVerifier;
 use PaymosLearnPressVendor\Paymos\Webhook\WebhookEvent;
 use PaymosLearnPressVendor\Paymos\Webhook\WebhookVerifier;
@@ -112,6 +113,12 @@ final class WebhookController
         if (!isset($verifiedEnvs[$attemptEnv])) {
             return self::reply(401, 'invalid_signature');
         }
+
+        $rawIsTest = array_key_exists('is_test', $payload['data']) ? $payload['data']['is_test'] : null;
+        if (!EnvironmentGuard::matchesIsTest($rawIsTest, $attemptEnv)) {
+            return self::reply(400, 'invalid_event');
+        }
+
         $creds = $verifiedEnvs[$attemptEnv];
 
         $orderId = (int) $attempt['order_id'];
@@ -158,10 +165,19 @@ final class WebhookController
 
             $lock->assertOwned();
 
-            Settlement::applyInvoiceState($currentAttempt, $result->invoice(), $eventType);
+            $activeEnv = CredentialStore::activeEnvironment();
+            $outcome = Settlement::applyInvoiceState($currentAttempt, $result->invoice(), $eventType);
 
             $lock->assertOwned();
             EventStore::record($blogId, $eventId, $eventType, (string) $currentAttempt['invoice_id']);
+
+            if (
+                $outcome === 'environment_mismatch'
+                || $outcome === 'environment_mismatch_ignored'
+                || !EnvironmentGuard::isSettlementAllowed((string) $currentAttempt['environment'], $activeEnv)
+            ) {
+                return self::reply(200, 'environment_mismatch');
+            }
 
             return self::reply(200, 'ok');
         } catch (\Throwable $e) {

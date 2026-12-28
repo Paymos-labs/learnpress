@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.0.1] - 2026-12-28
+
+- fix(plugins): document cross-environment isolation releases for 9 newly onboarded mirrors
+
+### Security
+- Enforce strict active-environment (`live` vs `sandbox`) isolation across webhook handling, scheduled reconciliation, settlement, and admin refunds so stale sandbox invoices cannot settle or enroll students after switching to live.
+- Require strict boolean `is_test` matching on reverse-verified invoice payloads (fail closed when missing, non-boolean, or mismatched).
+
 ## 1.0.0
 
 - Added Paymos Hosted Checkout payment gateway (`PaymosLearnPress\Gateway`) for LearnPress 4.5.1+ supporting USDT, USDC, USD1, DAI stablecoins and gold-backed XAUT.

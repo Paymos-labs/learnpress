@@ -162,6 +162,11 @@ function test_reconciler_settles_paid_order(): void
     Settlement::applyInvoiceState($notedAttempt, $lateInvoiceApi, null);
     paymos_lp_assert_same(LP_ORDER_CANCELLED, $lateOrder->get_status(), 'Direct replay must preserve cancelled status.');
     paymos_lp_assert_same(1, count($lateOrder->get_notes()), 'Direct replay must not append duplicate late-payment note.');
+
+    // Cross-environment and strict is_test reconciler regressions.
+    test_reconciler_blocks_sandbox_attempt_when_gateway_is_live();
+    test_reconciler_holds_live_attempt_when_gateway_is_sandbox();
+    test_reconciler_rejects_missing_or_non_boolean_is_test();
 }
 
 function test_reconciler_skips_manual_review_and_rotates_unpaid_terminal_queue(): void
@@ -308,4 +313,168 @@ function test_reconciler_skips_manual_review_and_rotates_unpaid_terminal_queue()
     paymos_lp_assert_same(1, $attempt23['paid_late_noted'] ?? null, 'Attempt 23 must be marked paid_late_noted=1.');
     paymos_lp_assert_same(1, $attempt23['manual_review'] ?? null, 'Attempt 23 must be marked manual_review=1.');
     paymos_lp_assert($targetOrder !== null && count($targetOrder->get_notes()) === 1, 'Attempt 23 order must receive 1 late-payment note.');
+}
+
+function test_reconciler_blocks_sandbox_attempt_when_gateway_is_live(): void
+{
+    paymos_lp_test_reset();
+    $sandboxCreds = paymos_lp_test_seed_credentials('sandbox');
+
+    $order = paymos_lp_test_create_order(4301, '49.99', 'USD', LP_ORDER_PENDING);
+    $invoiceId = 'inv_lp_rec_sbx_live_001';
+    $externalId = 'lp_4301_1_1111aaaa2222bbbb';
+
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 4301,
+        'generation' => 1,
+        'environment' => 'sandbox',
+        'project_id' => $sandboxCreds['project_id'],
+        'invoice_id' => $invoiceId,
+        'external_order_id' => $externalId,
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+        'status' => 'awaiting_payment',
+    ]);
+
+    // Merchant switches gateway to live while sandbox credentials remain stored.
+    paymos_lp_test_seed_credentials('live');
+    paymos_lp_assert_same('live', \PaymosLearnPress\CredentialStore::activeEnvironment(), 'Active environment must be live.');
+
+    paymos_lp_test_use_mock_transport([
+        paymos_lp_test_json_response(200, [
+            'invoice_id' => $invoiceId,
+            'project_id' => $sandboxCreds['project_id'],
+            'status' => 'paid',
+            'is_test' => true,
+            'order' => [
+                'external_id' => $externalId,
+                'amount' => '49.99',
+                'currency' => 'USD',
+            ],
+        ]),
+    ]);
+
+    $processed = Reconciler::run();
+
+    paymos_lp_assert_same(0, $processed, 'Cross-env sandbox attempt must not count as settled.');
+    paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Reconciler must NEVER call payment_complete() for sandbox attempt in live mode.');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Reconciler must keep pending order uncompleted.');
+
+    $attempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+    paymos_lp_assert(is_array($attempt), 'Attempt must still exist.');
+    paymos_lp_assert_same(1, $attempt['manual_review'], 'Reconciler must mark cross-env paid attempt manual_review=1.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Reconciler must append one mismatch order note.');
+    $note = $order->get_notes()[0];
+    paymos_lp_assert_contains($invoiceId, $note, 'Mismatch note must reference invoice_id.');
+    paymos_lp_assert_contains('sandbox', $note, 'Mismatch note must mention sandbox.');
+    paymos_lp_assert_contains('live', $note, 'Mismatch note must mention live.');
+
+    // Subsequent cron run must not re-poll the manual_review attempt or duplicate the note.
+    $zeroTransport = paymos_lp_test_use_mock_transport([]);
+    Reconciler::run();
+    paymos_lp_assert_same(0, count($zeroTransport->requests()), 'Flagged manual_review attempt must not be re-polled.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Second reconciler run must not duplicate mismatch note.');
+}
+
+function test_reconciler_holds_live_attempt_when_gateway_is_sandbox(): void
+{
+    paymos_lp_test_reset();
+    $liveCreds = paymos_lp_test_seed_credentials('live');
+
+    $order = paymos_lp_test_create_order(4302, '80.00', 'USD', LP_ORDER_PENDING);
+    $invoiceId = 'inv_lp_rec_live_sbx_001';
+    $externalId = 'lp_4302_1_3333cccc4444dddd';
+
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 4302,
+        'generation' => 1,
+        'environment' => 'live',
+        'project_id' => $liveCreds['project_id'],
+        'invoice_id' => $invoiceId,
+        'external_order_id' => $externalId,
+        'amount' => '80.00',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+        'status' => 'awaiting_payment',
+    ]);
+
+    paymos_lp_test_seed_credentials('sandbox');
+    paymos_lp_assert_same('sandbox', \PaymosLearnPress\CredentialStore::activeEnvironment(), 'Active environment must be sandbox.');
+
+    paymos_lp_test_use_mock_transport([
+        paymos_lp_test_json_response(200, [
+            'invoice_id' => $invoiceId,
+            'project_id' => $liveCreds['project_id'],
+            'status' => 'paid',
+            'is_test' => false,
+            'order' => [
+                'external_id' => $externalId,
+                'amount' => '80.00',
+                'currency' => 'USD',
+            ],
+        ]),
+    ]);
+
+    $processed = Reconciler::run();
+
+    paymos_lp_assert_same(0, $processed, 'Live-in-sandbox attempt must not auto-settle.');
+    paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Reconciler must not call payment_complete() while gateway is sandbox.');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Live order must stay pending.');
+    $attempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+    paymos_lp_assert_same(1, $attempt['manual_review'] ?? null, 'Live-in-sandbox paid attempt must be flagged manual_review=1.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Live-in-sandbox paid attempt must add one order note.');
+    paymos_lp_assert_contains('live', $order->get_notes()[0], 'Note must mention live attempt environment.');
+    paymos_lp_assert_contains('sandbox', $order->get_notes()[0], 'Note must mention sandbox active environment.');
+}
+
+function test_reconciler_rejects_missing_or_non_boolean_is_test(): void
+{
+    foreach (['missing' => '__omit__', 'null' => null, 'string_false' => 'false', 'int_zero' => 0] as $label => $badIsTest) {
+        paymos_lp_test_reset();
+        $liveCreds = paymos_lp_test_seed_credentials('live');
+
+        $order = paymos_lp_test_create_order(4303, '49.99', 'USD', LP_ORDER_PENDING);
+        $invoiceId = 'inv_lp_rec_istest_' . $label;
+        $externalId = 'lp_4303_1_' . $label;
+
+        AttemptStore::create([
+            'blog_id' => 1,
+            'order_id' => 4303,
+            'generation' => 1,
+            'environment' => 'live',
+            'project_id' => $liveCreds['project_id'],
+            'invoice_id' => $invoiceId,
+            'external_order_id' => $externalId,
+            'amount' => '49.99',
+            'currency' => 'USD',
+            'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+            'status' => 'awaiting_payment',
+        ]);
+
+        $payload = [
+            'invoice_id' => $invoiceId,
+            'project_id' => $liveCreds['project_id'],
+            'status' => 'paid',
+            'order' => [
+                'external_id' => $externalId,
+                'amount' => '49.99',
+                'currency' => 'USD',
+            ],
+        ];
+        if ($badIsTest !== '__omit__') {
+            $payload['is_test'] = $badIsTest;
+        }
+
+        paymos_lp_test_use_mock_transport([paymos_lp_test_json_response(200, $payload)]);
+        $processed = Reconciler::run();
+
+        paymos_lp_assert_same(0, $processed, 'Reconciler must reject invalid is_test (' . $label . ').');
+        paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Reconciler must never complete on invalid is_test (' . $label . ').');
+        paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Order must stay pending on invalid is_test (' . $label . ').');
+        $attempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+        paymos_lp_assert_same(1, $attempt['manual_review'] ?? null, 'Invalid API snapshot is_test (' . $label . ') must flag manual_review=1.');
+    }
 }

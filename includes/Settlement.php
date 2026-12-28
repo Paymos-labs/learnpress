@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PaymosLearnPress;
 
 use PaymosLearnPressVendor\Paymos\Plugin\AmountGuard;
+use PaymosLearnPressVendor\Paymos\Plugin\EnvironmentGuard;
 use PaymosLearnPressVendor\Paymos\Plugin\StatusMapper;
 
 defined('ABSPATH') || exit;
@@ -49,6 +50,28 @@ final class Settlement
         // Reconciler poll (no webhook event_type) with paid_late_at routes to idempotent late-payment note.
         if ($eventType === null && !empty($invoice['paid_late_at'])) {
             $action = StatusMapper::ACTION_NOTE_PAID_LATE;
+        }
+
+        $attemptEnv = isset($attempt['environment']) && is_string($attempt['environment'])
+            ? $attempt['environment']
+            : '';
+        $activeEnv = CredentialStore::activeEnvironment();
+        if (!EnvironmentGuard::isSettlementAllowed($attemptEnv, $activeEnv)) {
+            if ($action === StatusMapper::ACTION_PAYMENT_COMPLETE) {
+                if ((int) ($attempt['manual_review'] ?? 0) === 0) {
+                    if ($attemptId > 0) {
+                        AttemptStore::markManualReview($attemptId);
+                    }
+                    self::addOrderNote(
+                        $order,
+                        EnvironmentGuard::mismatchNote($invoiceId, $attemptEnv, $activeEnv)
+                    );
+                }
+
+                return 'environment_mismatch';
+            }
+
+            return 'environment_mismatch_ignored';
         }
 
         if ($action === StatusMapper::ACTION_NOTE_PAID_LATE) {

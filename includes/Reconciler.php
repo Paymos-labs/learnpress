@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PaymosLearnPress;
 
 use PaymosLearnPressVendor\Paymos\Plugin\AmountGuard;
+use PaymosLearnPressVendor\Paymos\Plugin\EnvironmentGuard;
 use PaymosLearnPressVendor\Paymos\Plugin\StatusMapper;
 
 defined('ABSPATH') || exit;
@@ -114,6 +115,13 @@ final class Reconciler
                 }
 
                 $lock->assertOwned();
+                $activeEnv = CredentialStore::activeEnvironment();
+                if (!EnvironmentGuard::isSettlementAllowed((string) $current['environment'], $activeEnv)) {
+                    Settlement::applyInvoiceState($current, $invoice, null);
+                    AttemptStore::touchUpdatedAt($attemptId);
+                    continue;
+                }
+
                 Settlement::applyInvoiceState($current, $invoice, null);
                 AttemptStore::touchUpdatedAt($attemptId);
                 $processed++;
@@ -148,8 +156,8 @@ final class Reconciler
             return false;
         }
 
-        $expectedIsTest = (string) $attempt['environment'] === 'sandbox';
-        if (!isset($invoice['is_test']) || !is_bool($invoice['is_test']) || $invoice['is_test'] !== $expectedIsTest) {
+        $rawIsTest = array_key_exists('is_test', $invoice) ? $invoice['is_test'] : null;
+        if (!EnvironmentGuard::matchesIsTest($rawIsTest, isset($attempt['environment']) ? $attempt['environment'] : '')) {
             return false;
         }
 

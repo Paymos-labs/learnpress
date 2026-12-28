@@ -489,6 +489,11 @@ function test_invalid_signature_amount_mismatch_and_paid_late(): void
     paymos_lp_assert_same(200, $lateRes2->get_status(), 'Second invoice.paid_late must return HTTP 200.');
     paymos_lp_assert_same(LP_ORDER_CANCELLED, $lateOrder->get_status(), 'Second invoice.paid_late must keep cancelled status.');
     paymos_lp_assert_same(1, count($lateOrder->get_notes()), 'Second invoice.paid_late must NOT duplicate the late-payment note.');
+
+    // Execute cross-environment settlement isolation and strict is_test regressions.
+    test_sandbox_paid_webhook_blocked_when_gateway_is_live();
+    test_live_paid_webhook_held_when_gateway_is_sandbox();
+    test_webhook_rejects_missing_null_or_non_boolean_is_test();
 }
 
 function test_nonpaid_and_regression_transitions(): void
@@ -816,4 +821,320 @@ function test_superseded_attempt_webhooks_do_not_cancel_active_order(): void
     $oldAttempt = AttemptStore::findByInvoiceId(1, 'inv_lp_sup_old');
     paymos_lp_assert_same(1, $oldAttempt['manual_review'] ?? null, 'Superseded paid must set manual_review=1.');
     paymos_lp_assert_same(1, count($order2->get_notes()), 'Superseded paid must append a manual-review note.');
+}
+
+function test_sandbox_paid_webhook_blocked_when_gateway_is_live(): void
+{
+    paymos_lp_test_reset();
+    $sandboxCreds = paymos_lp_test_seed_credentials('sandbox');
+
+    $order = paymos_lp_test_create_order(3401, '49.99', 'USD', LP_ORDER_PENDING);
+    $invoiceId = 'inv_lp_cross_sbx_001';
+    $externalId = 'lp_3401_1_a1b2c3d4e5f60718';
+
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 3401,
+        'generation' => 1,
+        'environment' => 'sandbox',
+        'project_id' => $sandboxCreds['project_id'],
+        'invoice_id' => $invoiceId,
+        'external_order_id' => $externalId,
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+        'status' => 'awaiting_payment',
+    ]);
+
+    // Merchant switches gateway to live while retaining sandbox credentials.
+    paymos_lp_test_seed_credentials('live');
+    paymos_lp_assert_same('live', \PaymosLearnPress\CredentialStore::activeEnvironment(), 'Gateway must be switched to live.');
+
+    $body1 = paymos_lp_test_build_webhook_payload(
+        'evt_lp_sbx_in_live_001',
+        'invoice.paid',
+        $invoiceId,
+        $sandboxCreds['project_id'],
+        'paid',
+        $externalId,
+        '49.99',
+        'USD',
+        true
+    );
+    paymos_lp_test_use_mock_transport([
+        paymos_lp_test_json_response(
+            200,
+            paymos_lp_test_build_invoice_api_payload(
+                $invoiceId,
+                $sandboxCreds['project_id'],
+                'paid',
+                $externalId,
+                '49.99',
+                'USD',
+                true
+            )
+        ),
+    ]);
+
+    $res1 = WebhookController::handle(
+        paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $body1, [
+            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($body1, $sandboxCreds['webhook_secret']),
+            'X-Webhook-Id' => 'evt_lp_sbx_in_live_001',
+        ])
+    );
+
+    paymos_lp_assert_same(200, $res1->get_status(), 'Sandbox-in-live mismatch must return non-5xx HTTP 200.');
+    $data1 = $res1->get_data();
+    paymos_lp_assert_same('environment_mismatch', is_array($data1) ? ($data1['status'] ?? null) : null, 'Sandbox-in-live mismatch must report status=environment_mismatch.');
+    paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Sandbox webhook in live mode must NEVER call payment_complete().');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Sandbox webhook in live mode must keep order pending.');
+
+    $attempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+    paymos_lp_assert(is_array($attempt), 'Attempt must still exist.');
+    paymos_lp_assert_same(1, $attempt['manual_review'], 'Sandbox-in-live paid mismatch must set manual_review=1.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Sandbox-in-live paid mismatch must append one order note.');
+    $note = $order->get_notes()[0];
+    paymos_lp_assert_contains($invoiceId, $note, 'Mismatch note must reference invoice_id.');
+    paymos_lp_assert_contains('sandbox', $note, 'Mismatch note must mention sandbox environment.');
+    paymos_lp_assert_contains('live', $note, 'Mismatch note must mention live active environment.');
+
+    // Second distinct event for the same sandbox invoice (paid_over) must NOT duplicate the note or complete the order.
+    $body2 = paymos_lp_test_build_webhook_payload(
+        'evt_lp_sbx_in_live_002',
+        'invoice.paid_over',
+        $invoiceId,
+        $sandboxCreds['project_id'],
+        'paid_over',
+        $externalId,
+        '49.99',
+        'USD',
+        true
+    );
+    paymos_lp_test_use_mock_transport([
+        paymos_lp_test_json_response(
+            200,
+            paymos_lp_test_build_invoice_api_payload(
+                $invoiceId,
+                $sandboxCreds['project_id'],
+                'paid_over',
+                $externalId,
+                '49.99',
+                'USD',
+                true
+            )
+        ),
+    ]);
+    $res2 = WebhookController::handle(
+        paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $body2, [
+            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($body2, $sandboxCreds['webhook_secret']),
+            'X-Webhook-Id' => 'evt_lp_sbx_in_live_002',
+        ])
+    );
+    paymos_lp_assert_same(200, $res2->get_status(), 'Repeated cross-env paid_over must return HTTP 200.');
+    paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Repeated cross-env paid_over must never call payment_complete().');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Order must stay pending.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Mismatch note must remain idempotent across deliveries.');
+
+    // Non-paid sandbox events (confirming / expired / underpaid) while gateway is live must NOT mutate order status.
+    $nonPaidOrder = paymos_lp_test_create_order(3402, '49.99', 'USD', LP_ORDER_PENDING);
+    $nonPaidInv = 'inv_lp_cross_sbx_002';
+    $nonPaidExt = 'lp_3402_1_b2c3d4e5f6071829';
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 3402,
+        'generation' => 1,
+        'environment' => 'sandbox',
+        'project_id' => $sandboxCreds['project_id'],
+        'invoice_id' => $nonPaidInv,
+        'external_order_id' => $nonPaidExt,
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $nonPaidInv,
+        'status' => 'awaiting_payment',
+    ]);
+    foreach ([
+        ['evt_lp_sbx_np_1', 'invoice.confirming', 'confirming'],
+        ['evt_lp_sbx_np_2', 'invoice.expired', 'expired'],
+        ['evt_lp_sbx_np_3', 'invoice.underpaid', 'underpaid'],
+    ] as [$evId, $evType, $evStatus]) {
+        $npBody = paymos_lp_test_build_webhook_payload(
+            $evId,
+            $evType,
+            $nonPaidInv,
+            $sandboxCreds['project_id'],
+            $evStatus,
+            $nonPaidExt,
+            '49.99',
+            'USD',
+            true
+        );
+        paymos_lp_test_use_mock_transport([
+            paymos_lp_test_json_response(
+                200,
+                paymos_lp_test_build_invoice_api_payload(
+                    $nonPaidInv,
+                    $sandboxCreds['project_id'],
+                    $evStatus,
+                    $nonPaidExt,
+                    '49.99',
+                    'USD',
+                    true
+                )
+            ),
+        ]);
+        $npRes = WebhookController::handle(
+            paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $npBody, [
+                'X-Webhook-Signature' => paymos_lp_test_sign_webhook($npBody, $sandboxCreds['webhook_secret']),
+                'X-Webhook-Id' => $evId,
+            ])
+        );
+        paymos_lp_assert_same(200, $npRes->get_status(), 'Cross-env non-paid event must return HTTP 200.');
+        paymos_lp_assert_same(LP_ORDER_PENDING, $nonPaidOrder->get_status(), 'Cross-env ' . $evType . ' must not mutate order status.');
+        paymos_lp_assert_same(0, count($nonPaidOrder->get_status_transitions()), 'Cross-env ' . $evType . ' must trigger zero status transitions.');
+    }
+}
+
+function test_live_paid_webhook_held_when_gateway_is_sandbox(): void
+{
+    paymos_lp_test_reset();
+    $liveCreds = paymos_lp_test_seed_credentials('live');
+
+    $order = paymos_lp_test_create_order(3403, '75.00', 'USD', LP_ORDER_PENDING);
+    $invoiceId = 'inv_lp_cross_live_001';
+    $externalId = 'lp_3403_1_c3d4e5f60718293a';
+
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 3403,
+        'generation' => 1,
+        'environment' => 'live',
+        'project_id' => $liveCreds['project_id'],
+        'invoice_id' => $invoiceId,
+        'external_order_id' => $externalId,
+        'amount' => '75.00',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+        'status' => 'awaiting_payment',
+    ]);
+
+    // Merchant switches active environment to sandbox temporarily.
+    paymos_lp_test_seed_credentials('sandbox');
+    paymos_lp_assert_same('sandbox', \PaymosLearnPress\CredentialStore::activeEnvironment(), 'Gateway must be switched to sandbox.');
+
+    $body = paymos_lp_test_build_webhook_payload(
+        'evt_lp_live_in_sbx_001',
+        'invoice.paid',
+        $invoiceId,
+        $liveCreds['project_id'],
+        'paid',
+        $externalId,
+        '75.00',
+        'USD',
+        false
+    );
+    paymos_lp_test_use_mock_transport([
+        paymos_lp_test_json_response(
+            200,
+            paymos_lp_test_build_invoice_api_payload(
+                $invoiceId,
+                $liveCreds['project_id'],
+                'paid',
+                $externalId,
+                '75.00',
+                'USD',
+                false
+            )
+        ),
+    ]);
+
+    $res = WebhookController::handle(
+        paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $body, [
+            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($body, $liveCreds['webhook_secret']),
+            'X-Webhook-Id' => 'evt_lp_live_in_sbx_001',
+        ])
+    );
+
+    paymos_lp_assert_same(200, $res->get_status(), 'Live-in-sandbox paid mismatch must return HTTP 200.');
+    $data = $res->get_data();
+    paymos_lp_assert_same('environment_mismatch', is_array($data) ? ($data['status'] ?? null) : null, 'Live-in-sandbox mismatch must report status=environment_mismatch.');
+    paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Live webhook while gateway is sandbox must not auto-complete.');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Live order must stay pending for manual review while gateway is sandbox.');
+
+    $attempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+    paymos_lp_assert_same(1, $attempt['manual_review'] ?? null, 'Live-in-sandbox paid webhook must set manual_review=1.');
+    paymos_lp_assert_same(1, count($order->get_notes()), 'Live-in-sandbox paid webhook must append one order note.');
+    $note = $order->get_notes()[0];
+    paymos_lp_assert_contains($invoiceId, $note, 'Mismatch note must reference invoice_id.');
+    paymos_lp_assert_contains('live', $note, 'Mismatch note must mention live attempt environment.');
+    paymos_lp_assert_contains('sandbox', $note, 'Mismatch note must mention sandbox active environment.');
+}
+
+function test_webhook_rejects_missing_null_or_non_boolean_is_test(): void
+{
+    paymos_lp_test_reset();
+    $liveCreds = paymos_lp_test_seed_credentials('live');
+
+    $order = paymos_lp_test_create_order(3404, '49.99', 'USD', LP_ORDER_PENDING);
+    $invoiceId = 'inv_lp_strict_istest_001';
+    $externalId = 'lp_3404_1_d4e5f60718293a4b';
+
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 3404,
+        'generation' => 1,
+        'environment' => 'live',
+        'project_id' => $liveCreds['project_id'],
+        'invoice_id' => $invoiceId,
+        'external_order_id' => $externalId,
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+        'status' => 'awaiting_payment',
+    ]);
+
+    $cases = [
+        'missing' => '__omit__',
+        'null' => null,
+        'string_false' => 'false',
+        'int_zero' => 0,
+        'wrong_bool' => true,
+    ];
+
+    foreach ($cases as $label => $isTestValue) {
+        $data = [
+            'invoice_id' => $invoiceId,
+            'project_id' => $liveCreds['project_id'],
+            'status' => 'paid',
+            'order' => [
+                'external_id' => $externalId,
+                'amount' => '49.99',
+                'currency' => 'USD',
+            ],
+        ];
+        if ($isTestValue !== '__omit__') {
+            $data['is_test'] = $isTestValue;
+        }
+        $evId = 'evt_lp_istest_' . $label;
+        $rawBody = json_encode([
+            'event_id' => $evId,
+            'event_type' => 'invoice.paid',
+            'version' => 1,
+            'occurred_at' => time(),
+            'data' => $data,
+        ], JSON_UNESCAPED_SLASHES);
+        paymos_lp_assert(is_string($rawBody), 'Payload must encode to JSON.');
+
+        $zeroTransport = paymos_lp_test_use_mock_transport([]);
+        $res = WebhookController::handle(
+            paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $rawBody, [
+                'X-Webhook-Signature' => paymos_lp_test_sign_webhook($rawBody, $liveCreds['webhook_secret']),
+                'X-Webhook-Id' => $evId,
+            ])
+        );
+        paymos_lp_assert_same(400, $res->get_status(), 'Invalid is_test (' . $label . ') must return HTTP 400.');
+        paymos_lp_assert_same(0, count($zeroTransport->requests()), 'Invalid is_test (' . $label . ') must make 0 outbound API calls.');
+        paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Invalid is_test (' . $label . ') must never complete order.');
+        paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Invalid is_test (' . $label . ') must keep order pending.');
+        paymos_lp_assert_same(false, EventStore::has(1, $evId), 'Invalid is_test (' . $label . ') must not record event_id.');
+    }
 }

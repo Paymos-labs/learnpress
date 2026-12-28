@@ -5,7 +5,7 @@ Requires Plugins: learnpress
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -72,5 +72,17 @@ Contact [support@paymos.io](mailto:support@paymos.io) for assistance with LearnP
 
 == Changelog ==
 
+= 1.0.1 =
+* fix(plugins): document cross-environment isolation releases for 9 newly onboarded mirrors
+
+Security:
+* Enforce strict active-environment (`live` vs `sandbox`) isolation across webhook handling, scheduled reconciliation, settlement, and admin refunds so stale sandbox invoices cannot settle or enroll students after switching to live.
+* Require strict boolean `is_test` matching on reverse-verified invoice payloads (fail closed when missing, non-boolean, or mismatched).
+
 = 1.0.0 =
-* Initial release: Paymos Hosted Checkout payment gateway for LearnPress 4.5.1+, AES-256-GCM encrypted credentials, signed webhook and reverse API settlement verification, 5-minute WP-Cron reconciliation, and admin full/overpayment refund management.
+* Added Paymos Hosted Checkout payment gateway (`PaymosLearnPress\Gateway`) for LearnPress 4.5.1+ supporting USDT, USDC, USD1, DAI stablecoins and gold-backed XAUT.
+* Added AES-256-GCM encrypted Sandbox/Live credential storage with Payment key scope validation and secret stripping across multi-pass LearnPress settings saves.
+* Added invoice reuse and fail-closed `InvoiceReplacement` before issuing replacement invoices on changed totals or currencies.
+* Added signed REST webhook verification (`X-Webhook-Signature`, dual-`v1=` rotation), reverse API verification, `AmountGuard`, per-order MySQL locking, event deduplication, and 5-minute WP-Cron reconciliation.
+* Added administrator-only full and overpayment refund creation, verification (`VerifiedRefund`), and LearnPress order status projection.
+
