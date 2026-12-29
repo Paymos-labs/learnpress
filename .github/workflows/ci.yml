@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, hash, json, openssl
+          coverage: none
+
+      - name: Lint every PHP file
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            php -l "$file"
+          done < <(find . -type f -name '*.php' -not -path './vendor/*' -print0)
+
+      - name: Verify WordPress.org readme.txt, plugin header version parity, and test registry
+        run: |
+          php -r '
+            $main = file_get_contents("paymos-learnpress.php");
+            $readme = file_get_contents("readme.txt");
+            if (!is_string($main) || !is_string($readme)) {
+              fwrite(STDERR, "Missing paymos-learnpress.php or readme.txt\n");
+              exit(1);
+            }
+            if (!preg_match("/^\s*\*\s*Version:\s*(\d+\.\d+\.\d+)\s*$/m", $main, $mHeader)) {
+              fwrite(STDERR, "Missing valid Version header in paymos-learnpress.php\n");
+              exit(1);
+            }
+            if (!preg_match("/define\(\x27PAYMOS_LP_PLUGIN_VERSION\x27,\s*\x27(\d+\.\d+\.\d+)\x27\);/", $main, $mConst)) {
+              fwrite(STDERR, "Missing PAYMOS_LP_PLUGIN_VERSION define in paymos-learnpress.php\n");
+              exit(1);
+            }
+            if (!preg_match("/^Stable tag:\s*(\d+\.\d+\.\d+)\s*$/m", $readme, $mTag)) {
+              fwrite(STDERR, "Missing Stable tag in readme.txt\n");
+              exit(1);
+            }
+            if ($mHeader[1] !== $mConst[1] || $mHeader[1] !== $mTag[1]) {
+              fwrite(STDERR, "Version mismatch: header={$mHeader[1]} const={$mConst[1]} stable={$mTag[1]}\n");
+              exit(1);
+            }
+            foreach ([
+              "Requires Plugins: learnpress",
+              "License: GPLv2 or later",
+              "License URI: https://www.gnu.org/licenses/gpl-2.0.html",
+              "support@paymos.io",
+              "== External services ==",
+              "https://api.paymos.io",
+              "https://checkout.paymos.io",
+              "https://paymos.io/terms",
+              "https://paymos.io/privacy",
+            ] as $marker) {
+              if (!str_contains($readme, $marker)) {
+                fwrite(STDERR, "Missing WordPress.org marker in readme.txt: {$marker}\n");
+                exit(1);
+              }
+            }
+            $run = file_get_contents("tests/run.php");
+            foreach (glob("tests/*Test.php") ?: [] as $testFile) {
+              $src = file_get_contents($testFile);
+              preg_match_all("/^function\s+(test_\w+)\s*\(/m", (string) $src, $matches);
+              foreach ($matches[1] as $fn) {
+                if (!str_contains((string) $run, "\x27{$fn}\x27")) {
+                  fwrite(STDERR, "Unregistered test function {$fn} from {$testFile} in tests/run.php\n");
+                  exit(1);
+                }
+              }
+            }
+            echo "Verified LearnPress plugin metadata ({$mHeader[1]}) and test registry cleanly.\n";
+          '

@@ -5,7 +5,7 @@ Requires Plugins: learnpress
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -71,6 +71,15 @@ Deactivating the plugin unschedules the background reconciliation cron job. Dele
 Contact [support@paymos.io](mailto:support@paymos.io) for assistance with LearnPress setup, webhook verification, or refunds.
 
 == Changelog ==
+
+= 1.0.2 =
+* fix(plugins): bump Woo 11.4 / GF WP 7.2 compatibility, wire LearnPress 20/20 tests and CI, fix a2a homepage
+
+Added:
+* Added GitHub Actions CI workflow (PHP 8.1–8.4 lint, WordPress.org `readme.txt`/version parity, and complete test-registry check).
+
+Fixed:
+* Registered all 6 cross-environment isolation tests from `WebhookSettlementTest.php` and `ReconcilerTest.php` in `tests/run.php` (20/20 tests active).
 
 = 1.0.1 =
 * fix(plugins): document cross-environment isolation releases for 9 newly onboarded mirrors
