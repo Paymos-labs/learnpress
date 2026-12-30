@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-30
+
+- fix(cms-plugins): align php-sdk floor to ^1.14.2 and add standalone CI to all 11 Tier-1 CMS repos
+- chore: rebuild canonical CMS package
+
 ## [1.0.3] - 2026-12-30
 
 - fix(plugins): align PrestaShop native test with D8-07 and clear LearnPress Plugin Check warnings

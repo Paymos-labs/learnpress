@@ -46,6 +46,7 @@ $tests = [
     'test_sandbox_paid_webhook_blocked_when_gateway_is_live',
     'test_live_paid_webhook_held_when_gateway_is_sandbox',
     'test_webhook_rejects_missing_null_or_non_boolean_is_test',
+    'test_r10_a4_08_non_transient_4xx_returns_200_while_transient_returns_503',
     'test_reconciler_settles_paid_order',
     'test_reconciler_skips_manual_review_and_rotates_unpaid_terminal_queue',
     'test_reconciler_blocks_sandbox_attempt_when_gateway_is_live',
