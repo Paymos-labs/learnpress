@@ -53,6 +53,7 @@ final class AttemptStore
             '%s', '%d', '%d', '%s', '%s',
         ];
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom payment attempt table insert.
         $inserted = $wpdb->insert($table, $data, $formats);
         if ($inserted === false) {
             throw new \RuntimeException('Failed to insert Paymos LearnPress payment attempt.');
@@ -68,10 +69,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare("SELECT * FROM {$table} WHERE id = %d LIMIT 1", $id),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d LIMIT 1", $id), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -83,10 +82,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND invoice_id = %s LIMIT 1", $blogId, $invoiceId),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND invoice_id = %s LIMIT 1", $blogId, $invoiceId), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -98,10 +95,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND external_order_id = %s LIMIT 1", $blogId, $externalOrderId),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND external_order_id = %s LIMIT 1", $blogId, $externalOrderId), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -113,14 +108,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY generation DESC, id DESC LIMIT 1",
-                $blogId,
-                $orderId
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY generation DESC, id DESC LIMIT 1", $blogId, $orderId), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -132,14 +121,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d AND status IN ('paid', 'paid_over') ORDER BY id DESC LIMIT 1",
-                $blogId,
-                $orderId
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d AND manual_review = 0 AND status IN ('paid', 'paid_over') ORDER BY id DESC LIMIT 1", $blogId, $orderId), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -151,14 +134,8 @@ final class AttemptStore
     {
         global $wpdb;
         $table = self::table();
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY generation DESC, id DESC",
-                $blogId,
-                $orderId
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY generation DESC, id DESC", $blogId, $orderId), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -171,14 +148,8 @@ final class AttemptStore
         global $wpdb;
         $table = self::table();
         $safeLimit = max(1, min(200, $limit));
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND manual_review = 0 AND status IN ('awaiting_client', 'awaiting_payment', 'confirming', 'underpaid_waiting') ORDER BY updated_at ASC, id ASC LIMIT %d",
-                $blogId,
-                $safeLimit
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND manual_review = 0 AND status IN ('awaiting_client', 'awaiting_payment', 'confirming', 'underpaid_waiting') ORDER BY updated_at ASC, id ASC LIMIT %d", $blogId, $safeLimit), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -192,15 +163,8 @@ final class AttemptStore
         $table = self::table();
         $safeLimit = max(1, min(200, $limit));
         $cutoff = gmdate('Y-m-d H:i:s', time() - (max(1, $maxAgeDays) * 86400));
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND manual_review = 0 AND status IN ('expired', 'underpaid') AND paid_late_noted = 0 AND created_at >= %s ORDER BY updated_at ASC, id ASC LIMIT %d",
-                $blogId,
-                $cutoff,
-                $safeLimit
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND manual_review = 0 AND status IN ('expired', 'underpaid') AND paid_late_noted = 0 AND created_at >= %s ORDER BY updated_at ASC, id ASC LIMIT %d", $blogId, $cutoff, $safeLimit), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -213,14 +177,8 @@ final class AttemptStore
         global $wpdb;
         $table = self::table();
         $safeLimit = max(1, min(200, $limit));
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND status IN ('paid', 'paid_over') ORDER BY id DESC LIMIT %d",
-                $blogId,
-                $safeLimit
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom attempt table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND manual_review = 0 AND status IN ('paid', 'paid_over') ORDER BY id DESC LIMIT %d", $blogId, $safeLimit), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -235,6 +193,7 @@ final class AttemptStore
     public static function updateStatus(int $id, string $status): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom payment attempt table update.
         $updated = $wpdb->update(
             self::table(),
             [
@@ -252,6 +211,7 @@ final class AttemptStore
     public static function markManualReview(int $id): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom payment attempt table update.
         $updated = $wpdb->update(
             self::table(),
             [
@@ -269,6 +229,7 @@ final class AttemptStore
     public static function markPaidLateNoted(int $id): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom payment attempt table update.
         $updated = $wpdb->update(
             self::table(),
             [
@@ -286,6 +247,7 @@ final class AttemptStore
     public static function touchUpdatedAt(int $id, ?string $timestamp = null): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom payment attempt table update.
         $updated = $wpdb->update(
             self::table(),
             [

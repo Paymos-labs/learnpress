@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PaymosLearnPress;
 
+use PaymosLearnPressVendor\Paymos\Exception\ApiException;
 use PaymosLearnPressVendor\Paymos\Plugin\EnvironmentGuard;
 use PaymosLearnPressVendor\Paymos\Plugin\InvoiceReverseVerifier;
 use PaymosLearnPressVendor\Paymos\Webhook\WebhookEvent;
@@ -155,12 +156,38 @@ final class WebhookController
 
             try {
                 $result = (new InvoiceReverseVerifier($client))->verify($webhookEvent, $attemptExpected);
+            } catch (ApiException $e) {
+                $code = $e->statusCode();
+                if ($code >= 400 && $code < 500 && $code !== 408 && $code !== 429) {
+                    $lock->assertOwned();
+                    AttemptStore::markManualReview((int) $currentAttempt['id']);
+                    self::addManualReviewNote(
+                        $orderId,
+                        'Paymos manual review required: reverse verification returned permanent API error HTTP '
+                        . $code . ' for invoice ' . (string) $currentAttempt['invoice_id'] . '.'
+                    );
+                    EventStore::record($blogId, $eventId, $eventType, (string) $currentAttempt['invoice_id']);
+
+                    return self::reply(200, 'manual_review');
+                }
+
+                return self::reply(503, 'upstream_unavailable');
             } catch (\Throwable $e) {
-                return self::reply(409, 'verification_failed');
+                return self::reply(503, 'upstream_unavailable');
             }
 
             if (!$result->isVerified()) {
-                return self::reply(409, 'verification_failed');
+                $lock->assertOwned();
+                AttemptStore::markManualReview((int) $currentAttempt['id']);
+                $reason = $result->reason() !== '' ? $result->reason() : 'reverse_verification_failed';
+                self::addManualReviewNote(
+                    $orderId,
+                    'Paymos manual review required: reverse verification mismatch (' . $reason
+                    . ') for invoice ' . (string) $currentAttempt['invoice_id'] . '.'
+                );
+                EventStore::record($blogId, $eventId, $eventType, (string) $currentAttempt['invoice_id']);
+
+                return self::reply(200, 'manual_review');
             }
 
             $lock->assertOwned();
@@ -237,6 +264,28 @@ final class WebhookController
         }
 
         return $response;
+    }
+
+    private static function addManualReviewNote(int $orderId, string $note): void
+    {
+        if ($orderId <= 0) {
+            return;
+        }
+        $order = null;
+        if (function_exists('learn_press_get_order')) {
+            $candidate = learn_press_get_order($orderId);
+            if (is_object($candidate)) {
+                $order = $candidate;
+            }
+        } elseif (class_exists('\LP_Order')) {
+            $candidate = new \LP_Order($orderId);
+            if (is_object($candidate) && method_exists($candidate, 'get_id') && (int) $candidate->get_id() > 0) {
+                $order = $candidate;
+            }
+        }
+        if ($order !== null && method_exists($order, 'add_note')) {
+            $order->add_note($note);
+        }
     }
 
     private static function currentBlogId(): int

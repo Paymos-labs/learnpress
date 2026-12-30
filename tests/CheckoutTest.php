@@ -296,3 +296,39 @@ function test_checkout_blocks_cancelled_failed_and_manual_review_orders(): void
 
     paymos_lp_assert_same(0, count($zeroTransport->requests()), 'Cancelled/failed/manual_review refusals must issue 0 API calls.');
 }
+
+function test_gateway_get_settings_does_not_recurse_when_admin_options_filter_is_hooked(): void
+{
+    paymos_lp_test_reset();
+    paymos_lp_test_seed_credentials('live');
+    $gateway = new Gateway();
+
+    // R5-A7-02: Upstream LP_Gateway_Abstract::__construct() registers
+    // add_filter('learn-press/admin/get-settings/admin-options-' . $this->id, [$this, 'get_settings']).
+    // Gateway::get_settings() MUST NOT call apply_filters() on that same hook (infinite recursion fatal).
+    $adminFilterCalls = 0;
+    add_filter('learn-press/admin/get-settings/admin-options-paymos', static function ($existing = []) use ($gateway, &$adminFilterCalls): array {
+        $adminFilterCalls++;
+        if ($adminFilterCalls > 2) {
+            throw new \RuntimeException('R5-A7-02 regression: infinite recursion inside Gateway::get_settings()!');
+        }
+
+        return $gateway->get_settings();
+    });
+
+    $safeFilterCalled = false;
+    add_filter('learn-press/gateway-payment/paymos/settings', static function ($settings) use (&$safeFilterCalled) {
+        $safeFilterCalled = true;
+
+        return $settings;
+    });
+
+    $viaAdminHook = apply_filters('learn-press/admin/get-settings/admin-options-paymos', []);
+    paymos_lp_assert_same(1, $adminFilterCalls, 'Admin options filter must invoke Gateway::get_settings() exactly once without recursing.');
+    paymos_lp_assert_same(true, $safeFilterCalled, 'Gateway::get_settings() must apply learn-press/gateway-payment/paymos/settings filter.');
+    paymos_lp_assert(is_array($viaAdminHook) && count($viaAdminHook) >= 10, 'Gateway::get_settings() must return Paymos setting definitions.');
+
+    $direct = $gateway->get_settings();
+    paymos_lp_assert_same(1, $adminFilterCalls, 'Direct Gateway::get_settings() call must NOT trigger admin-options-paymos filter.');
+    paymos_lp_assert(is_array($direct) && count($direct) === count($viaAdminHook), 'Direct settings count must match filtered settings count.');
+}

@@ -38,6 +38,7 @@ $tests = [
     'test_fresh_checkout_creates_invoice_and_redirects',
     'test_reuses_active_invoice_and_replaces_when_order_changes',
     'test_checkout_blocks_cancelled_failed_and_manual_review_orders',
+    'test_gateway_get_settings_does_not_recurse_when_admin_options_filter_is_hooked',
     'test_valid_paid_webhook_settles_and_deduplicates',
     'test_invalid_signature_amount_mismatch_and_paid_late',
     'test_nonpaid_and_regression_transitions',
@@ -53,6 +54,7 @@ $tests = [
     'test_full_and_overpayment_refund_projection',
     'test_unauthorized_refund_blocked',
     'test_refund_deterministic_4xx_marks_failed_and_allows_retry',
+    'test_superseded_manual_review_attempts_excluded_and_non_completed_orders_guarded_on_refund',
 ];
 
 $passed = 0;

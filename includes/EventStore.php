@@ -17,13 +17,8 @@ final class EventStore
     {
         global $wpdb;
         $table = self::table();
-        $found = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT id FROM {$table} WHERE blog_id = %d AND event_id = %s LIMIT 1",
-                $blogId,
-                $eventId
-            )
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom event dedup table identifier derives solely from $wpdb->prefix; uncached lookup is required.
+        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE blog_id = %d AND event_id = %s LIMIT 1", $blogId, $eventId));
 
         return $found !== null && $found !== false && $found !== '';
     }
@@ -35,6 +30,7 @@ final class EventStore
         }
 
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom webhook deduplication table insert.
         $inserted = $wpdb->insert(
             self::table(),
             [

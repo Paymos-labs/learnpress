@@ -162,7 +162,8 @@ class Gateway extends \LP_Gateway_Abstract
         ];
 
         if (function_exists('apply_filters')) {
-            $filtered = apply_filters('learn-press/admin/get-settings/admin-options-' . $this->id, $settings);
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Upstream LearnPress gateway settings filter name.
+            $filtered = apply_filters('learn-press/gateway-payment/' . $this->id . '/settings', $settings);
             if (is_array($filtered)) {
                 return $filtered;
             }

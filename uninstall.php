@@ -24,28 +24,29 @@ $paymosLpCleanupSite = static function (): void {
 };
 
 if (function_exists('is_multisite') && is_multisite() && function_exists('get_sites') && function_exists('switch_to_blog') && function_exists('restore_current_blog')) {
-    $offset = 0;
+    $paymosLpOffset = 0;
     do {
-        $sites = get_sites([
+        $paymosLpSites = get_sites([
             'fields' => 'ids',
             'number' => 100,
-            'offset' => $offset,
+            'offset' => $paymosLpOffset,
             'network_id' => null,
         ]);
-        if (!is_array($sites)) {
+        if (!is_array($paymosLpSites)) {
             break;
         }
-        foreach ($sites as $siteId) {
-            switch_to_blog((int) $siteId);
+        foreach ($paymosLpSites as $paymosLpSiteId) {
+            switch_to_blog((int) $paymosLpSiteId);
             try {
                 $paymosLpCleanupSite();
             } finally {
                 restore_current_blog();
             }
         }
-        $count = count($sites);
-        $offset += $count;
-    } while ($count === 100);
+        $paymosLpCount = count($paymosLpSites);
+        $paymosLpOffset += $paymosLpCount;
+    } while ($paymosLpCount === 100);
 } else {
     $paymosLpCleanupSite();
 }
+unset($paymosLpCleanupSite, $paymosLpOffset, $paymosLpSites, $paymosLpSiteId, $paymosLpCount);

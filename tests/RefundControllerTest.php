@@ -495,3 +495,153 @@ function test_refund_deterministic_4xx_marks_failed_and_allows_retry(): void
     paymos_lp_assert_same('intent', $rowsAfter500[0]['status'], 'Transient 500 must keep status=intent for sync recovery.');
     paymos_lp_assert_same(true, RefundStore::hasActiveOrCompleted(1, 5202, 'full'), 'Active intent row must block duplicate create until synced.');
 }
+
+function test_superseded_manual_review_attempts_excluded_and_non_completed_orders_guarded_on_refund(): void
+{
+    paymos_lp_test_reset();
+    $creds = paymos_lp_test_seed_credentials('live');
+    paymos_lp_test_set_can_manage(true);
+    $nonce = wp_create_nonce('wp_rest');
+    $senderAddress = 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE';
+
+    // 1. Order #5301 has ONLY a superseded/quarantined paid attempt (manual_review=1).
+    //    AttemptStore::latestPaidForOrder() and listSettledForAdmin() MUST exclude it,
+    //    and RefundController::create() MUST reject with 409 and 0 API calls.
+    $quarantinedOrder = paymos_lp_test_create_order(5301, '49.99', 'USD', LP_ORDER_COMPLETED);
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 5301,
+        'generation' => 1,
+        'environment' => 'live',
+        'project_id' => $creds['project_id'],
+        'invoice_id' => 'inv_lp_superseded_mr_001',
+        'external_order_id' => 'lp_5301_1_aaaabbbb11112222',
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/inv_lp_superseded_mr_001',
+        'status' => 'paid',
+        'manual_review' => 1,
+    ]);
+
+    paymos_lp_assert_same(null, AttemptStore::latestPaidForOrder(1, 5301), 'R5-A7-11: latestPaidForOrder() must filter out manual_review=1 attempts.');
+    paymos_lp_assert_same([], AttemptStore::listSettledForAdmin(1, 50), 'R5-A7-11: listSettledForAdmin() must exclude manual_review=1 attempts.');
+
+    $zeroTransport = paymos_lp_test_use_mock_transport([]);
+    $mrRes = RefundController::create(
+        paymos_lp_test_rest_request(
+            'POST',
+            '/paymos-learnpress/v1/refunds/create',
+            (string) json_encode(['order_id' => 5301, 'mode' => 'full']),
+            ['X-WP-Nonce' => $nonce]
+        )
+    );
+    paymos_lp_assert_same(409, $mrRes->get_status(), 'R5-A7-11: RefundController::create() must reject superseded manual_review=1 attempt.');
+    paymos_lp_assert_same(0, count($zeroTransport->requests()), 'Blocked manual_review=1 refund must issue 0 API calls.');
+    paymos_lp_assert_same(LP_ORDER_COMPLETED, $quarantinedOrder->get_status(), 'Blocked refund must not alter order status.');
+
+    // 2. Order #5302 has a clean paid attempt (manual_review=0), but order status is PENDING (not completed).
+    //    RefundController::create() MUST reject non-completed orders with 409 and 0 API calls.
+    $pendingOrder = paymos_lp_test_create_order(5302, '49.99', 'USD', LP_ORDER_PENDING);
+    $inv5302 = 'inv_lp_pending_ref_002';
+    $ext5302 = 'lp_5302_1_ccccdddd33334444';
+    AttemptStore::create([
+        'blog_id' => 1,
+        'order_id' => 5302,
+        'generation' => 1,
+        'environment' => 'live',
+        'project_id' => $creds['project_id'],
+        'invoice_id' => $inv5302,
+        'external_order_id' => $ext5302,
+        'amount' => '49.99',
+        'currency' => 'USD',
+        'checkout_url' => 'https://checkout.paymos.io/invoice/' . $inv5302,
+        'status' => 'paid',
+        'manual_review' => 0,
+    ]);
+    $settledList = AttemptStore::listSettledForAdmin(1, 50);
+    paymos_lp_assert_same(1, count($settledList), 'listSettledForAdmin() must include clean manual_review=0 settled attempts.');
+    paymos_lp_assert_same($inv5302, $settledList[0]['invoice_id'], 'Clean settled attempt must appear in admin list.');
+
+    $pendingCreateRes = RefundController::create(
+        paymos_lp_test_rest_request(
+            'POST',
+            '/paymos-learnpress/v1/refunds/create',
+            (string) json_encode(['order_id' => 5302, 'mode' => 'full']),
+            ['X-WP-Nonce' => $nonce]
+        )
+    );
+    paymos_lp_assert_same(409, $pendingCreateRes->get_status(), 'R5-A7-11: RefundController::create() must reject non-completed LearnPress orders.');
+    paymos_lp_assert_same(0, count($zeroTransport->requests()), 'Non-completed order refund create must issue 0 API calls.');
+    paymos_lp_assert_same(LP_ORDER_PENDING, $pendingOrder->get_status(), 'Non-completed order must remain pending.');
+
+    // 3. projectRefund() guard via sync(): if a refund row already exists for an order that is now
+    //    non-completed (e.g. cancelled), syncing a verified completed full refund MUST NOT transition
+    //    the order to 'refunded'; instead it preserves status, records an audit note, and sets projected=1.
+    $cancelledOrder = paymos_lp_test_create_order(5303, '49.99', 'USD', LP_ORDER_CANCELLED);
+    $inv5303 = 'inv_lp_cancelled_proj_003';
+    $ext5303 = 'lp_5303_1_eeeeffff55556666';
+    $wdr5303 = 'wdr_lp_cancelled_proj_003';
+    $refExt5303 = 'lpref_5303_full_projguard001';
+    $refundId5303 = RefundStore::create([
+        'blog_id' => 1,
+        'order_id' => 5303,
+        'environment' => 'live',
+        'project_id' => $creds['project_id'],
+        'invoice_id' => $inv5303,
+        'mode' => 'full',
+        'external_order_id' => $refExt5303,
+        'withdrawal_id' => $wdr5303,
+        'status' => 'created',
+        'projected' => 0,
+    ]);
+
+    $syncTransport = new PaymosLpRoutingMockTransport([
+        'GET /v1/refunds/' . $wdr5303 => [
+            paymos_lp_test_json_response(200, [
+                'withdrawal_id' => $wdr5303,
+                'invoice_id' => $inv5303,
+                'project_id' => $creds['project_id'],
+                'mode' => 'full',
+                'external_order_id' => $refExt5303,
+                'status' => 'completed',
+                'amount' => '49.99',
+                'currency' => 'USDT',
+                'network' => 'TRC20',
+                'first_sender' => $senderAddress,
+                'destination_address' => $senderAddress,
+                'is_test' => false,
+            ]),
+        ],
+        'GET /v1/invoices/' . $inv5303 => [
+            paymos_lp_test_json_response(200, [
+                'invoice_id' => $inv5303,
+                'project_id' => $creds['project_id'],
+                'status' => 'paid',
+                'is_test' => false,
+                'order' => [
+                    'external_id' => $ext5303,
+                    'amount' => '49.99',
+                    'currency' => 'USD',
+                ],
+            ]),
+        ],
+    ]);
+    CredentialStore::setTransportFactory(static function (array $c) use ($syncTransport): TransportInterface {
+        return $syncTransport;
+    });
+
+    $syncRes = RefundController::sync(
+        paymos_lp_test_rest_request(
+            'POST',
+            '/paymos-learnpress/v1/refunds/sync',
+            (string) json_encode(['refund_id' => $refundId5303]),
+            ['X-WP-Nonce' => $nonce]
+        )
+    );
+    paymos_lp_assert_same(200, $syncRes->get_status(), 'R5-A7-11: sync() on non-completed order must succeed with audit note.');
+    paymos_lp_assert_same(LP_ORDER_CANCELLED, $cancelledOrder->get_status(), 'R5-A7-11: projectRefund() must NOT transition non-completed order to refunded.');
+    $row5303 = RefundStore::findById($refundId5303);
+    paymos_lp_assert_same(1, $row5303['projected'] ?? null, 'R5-A7-11: audited non-completed refund must be marked projected=1.');
+    paymos_lp_assert(count($cancelledOrder->get_notes()) >= 1, 'R5-A7-11: projectRefund() must add an audit note for non-completed order.');
+    paymos_lp_assert_contains($wdr5303, implode("\n", $cancelledOrder->get_notes()), 'Audit note must mention withdrawal_id.');
+}

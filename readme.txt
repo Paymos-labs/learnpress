@@ -5,7 +5,7 @@ Requires Plugins: learnpress
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -71,6 +71,12 @@ Deactivating the plugin unschedules the background reconciliation cron job. Dele
 Contact [support@paymos.io](mailto:support@paymos.io) for assistance with LearnPress setup, webhook verification, or refunds.
 
 == Changelog ==
+
+= 1.0.3 =
+* fix(plugins): align PrestaShop native test with D8-07 and clear LearnPress Plugin Check warnings
+* fix(plugins,sdks): harden webhook env parity, retry storms, SSRF, redirects & release scripts (Waves 3-10)
+* chore: bundle Paymos PHP SDK v1.14.2
+* chore: rebuild canonical CMS package
 
 = 1.0.2 =
 * fix(plugins): bump Woo 11.4 / GF WP 7.2 compatibility, wire LearnPress 20/20 tests and CI, fix a2a homepage

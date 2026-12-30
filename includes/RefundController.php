@@ -112,6 +112,20 @@ final class RefundController
                 ]);
             }
 
+            if ((int) ($attempt['manual_review'] ?? 0) !== 0) {
+                return self::reply(409, [
+                    'error' => 'manual_review_required',
+                    'message' => 'This Paymos payment attempt requires manual review and cannot be refunded automatically.',
+                ]);
+            }
+
+            if (method_exists($order, 'has_status') && !$order->has_status('completed')) {
+                return self::reply(409, [
+                    'error' => 'order_not_completed',
+                    'message' => 'Only completed LearnPress orders can be refunded via Paymos.',
+                ]);
+            }
+
             if ($mode === RefundStates::OVERPAYMENT && (string) $attempt['status'] !== 'paid_over') {
                 return self::reply(409, [
                     'error' => 'overpayment_not_available',
@@ -419,6 +433,19 @@ final class RefundController
             . ' (' . $verified->network() . ')';
 
         if ($verified->mode() === RefundStates::FULL) {
+            if (method_exists($order, 'has_status') && !$order->has_status('completed')) {
+                $currentStatus = method_exists($order, 'get_status') ? (string) $order->get_status() : 'non-completed';
+                self::addOrderNote(
+                    $order,
+                    'Paymos full refund completed: ' . $verified->withdrawalId()
+                    . ' (' . $amountText . ', invoice ' . $verified->invoiceId()
+                    . '). Order status "' . $currentStatus . '" was not completed and was preserved for manual review.'
+                );
+                RefundStore::markProjected($refundId);
+
+                return true;
+            }
+
             $order->update_status('refunded', false);
             if (method_exists($order, 'has_status') && !$order->has_status('refunded')) {
                 return false;

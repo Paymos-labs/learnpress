@@ -3,7 +3,7 @@
  * Plugin Name: Paymos Stablecoin Payments for LearnPress
  * Plugin URI: https://github.com/Paymos-labs/learnpress
  * Description: Accept USDT, USDC, USD1, DAI stablecoins and gold-backed XAUT in LearnPress via Paymos Hosted Checkout.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Author: Paymos
  * Author URI: https://paymos.io
  * License: GPL-2.0-or-later
@@ -25,7 +25,7 @@ if (!defined('PAYMOS_LP_PLUGIN_DIR')) {
     define('PAYMOS_LP_PLUGIN_DIR', __DIR__ . '/');
 }
 if (!defined('PAYMOS_LP_PLUGIN_VERSION')) {
-    define('PAYMOS_LP_PLUGIN_VERSION', '1.0.2');
+    define('PAYMOS_LP_PLUGIN_VERSION', '1.0.3');
 }
 if (!defined('PAYMOS_LP_SLUG')) {
     define('PAYMOS_LP_SLUG', 'paymos-stablecoin-payments-for-learnpress');

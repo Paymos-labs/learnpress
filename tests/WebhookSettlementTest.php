@@ -315,7 +315,7 @@ function test_invalid_signature_amount_mismatch_and_paid_late(): void
         $heldLock->release();
     }
 
-    // Reverse API project_id/is_test mismatch -> HTTP 409 verification_failed.
+    // Reverse API project_id/is_test mismatch -> HTTP 200 manual_review + dedup committed (no 16h retry storm).
     paymos_lp_test_use_mock_transport([
         paymos_lp_test_json_response(
             200,
@@ -330,15 +330,21 @@ function test_invalid_signature_amount_mismatch_and_paid_late(): void
             )
         ),
     ]);
-    $projMismatchRes = WebhookController::handle(
-        paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $rawBody, [
-            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($rawBody, $creds['webhook_secret']),
-            'X-Webhook-Id' => 'evt_lp_bad_sig_001',
-        ])
-    );
-    paymos_lp_assert_same(409, $projMismatchRes->get_status(), 'Reverse API project_id mismatch must return HTTP 409.');
+    $projMismatchReq = paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $rawBody, [
+        'X-Webhook-Signature' => paymos_lp_test_sign_webhook($rawBody, $creds['webhook_secret']),
+        'X-Webhook-Id' => 'evt_lp_bad_sig_001',
+    ]);
+    $projMismatchRes = WebhookController::handle($projMismatchReq);
+    paymos_lp_assert_same(200, $projMismatchRes->get_status(), 'Reverse API project_id mismatch must return HTTP 200 manual_review.');
+    $projMismatchData = $projMismatchRes->get_data();
+    paymos_lp_assert_same('manual_review', is_array($projMismatchData) ? ($projMismatchData['status'] ?? null) : null, 'Reverse API mismatch must report status=manual_review.');
     paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Reverse API mismatch must not mutate order.');
-    paymos_lp_assert_same(false, EventStore::has(1, 'evt_lp_bad_sig_001'), 'Failed reverse verification must not record event_id.');
+    paymos_lp_assert_same(true, EventStore::has(1, 'evt_lp_bad_sig_001'), 'Permanent reverse mismatch must commit event_id dedup.');
+    $mismatchAttempt = AttemptStore::findByInvoiceId(1, $invoiceId);
+    paymos_lp_assert_same(1, $mismatchAttempt['manual_review'] ?? null, 'Permanent reverse mismatch must set manual_review=1.');
+    $projMismatchReplay = WebhookController::handle($projMismatchReq);
+    paymos_lp_assert_same(200, $projMismatchReplay->get_status(), 'Replayed mismatch event must return HTTP 200.');
+    paymos_lp_assert_same('duplicate', $projMismatchReplay->get_data()['status'] ?? null, 'Replayed mismatch event must deduplicate.');
 
     // (b) Live order total mutated to 99.00 while invoice + attempt snapshot are 49.99:
     // InvoiceReverseVerifier passes immutable snapshot; AmountGuard catches live drift -> manual_review=1, order stays pending!
@@ -490,10 +496,11 @@ function test_invalid_signature_amount_mismatch_and_paid_late(): void
     paymos_lp_assert_same(LP_ORDER_CANCELLED, $lateOrder->get_status(), 'Second invoice.paid_late must keep cancelled status.');
     paymos_lp_assert_same(1, count($lateOrder->get_notes()), 'Second invoice.paid_late must NOT duplicate the late-payment note.');
 
-    // Execute cross-environment settlement isolation and strict is_test regressions.
+    // Execute cross-environment settlement isolation, strict is_test, and R10-A4-08 regressions.
     test_sandbox_paid_webhook_blocked_when_gateway_is_live();
     test_live_paid_webhook_held_when_gateway_is_sandbox();
     test_webhook_rejects_missing_null_or_non_boolean_is_test();
+    test_r10_a4_08_non_transient_4xx_returns_200_while_transient_returns_503();
 }
 
 function test_nonpaid_and_regression_transitions(): void
@@ -1136,5 +1143,148 @@ function test_webhook_rejects_missing_null_or_non_boolean_is_test(): void
         paymos_lp_assert_same(0, $order->get_payment_complete_calls(), 'Invalid is_test (' . $label . ') must never complete order.');
         paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), 'Invalid is_test (' . $label . ') must keep order pending.');
         paymos_lp_assert_same(false, EventStore::has(1, $evId), 'Invalid is_test (' . $label . ') must not record event_id.');
+    }
+}
+
+function test_r10_a4_08_non_transient_4xx_returns_200_while_transient_returns_503(): void
+{
+    // 1. Non-transient 4xx ApiException (400, 401, 403, 404, 410, 422) -> HTTP 200 manual_review + dedup commit.
+    foreach ([400, 401, 403, 404, 410, 422] as $idx => $code) {
+        paymos_lp_test_reset();
+        $creds = paymos_lp_test_seed_credentials('live');
+        $orderId = 3500 + $idx;
+        $order = paymos_lp_test_create_order($orderId, '49.99', 'USD', LP_ORDER_PENDING);
+        $invoiceId = 'inv_lp_4xx_' . $code;
+        $externalId = 'lp_' . $orderId . '_1_aabbccdd11223344';
+        AttemptStore::create([
+            'blog_id' => 1,
+            'order_id' => $orderId,
+            'generation' => 1,
+            'environment' => 'live',
+            'project_id' => $creds['project_id'],
+            'invoice_id' => $invoiceId,
+            'external_order_id' => $externalId,
+            'amount' => '49.99',
+            'currency' => 'USD',
+            'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+            'status' => 'awaiting_payment',
+        ]);
+
+        $evId = 'evt_lp_4xx_' . $code;
+        $body = paymos_lp_test_build_webhook_payload(
+            $evId,
+            'invoice.paid',
+            $invoiceId,
+            $creds['project_id'],
+            'paid',
+            $externalId,
+            '49.99',
+            'USD',
+            false
+        );
+        paymos_lp_test_use_mock_transport([
+            paymos_lp_test_json_response($code, [
+                'type' => 'https://paymos.io/docs/errors/codes#not_found',
+                'title' => 'Client Error',
+                'status' => $code,
+                'detail' => 'Permanent client error ' . $code,
+                'code' => 'not_found',
+            ]),
+        ]);
+
+        $req = paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $body, [
+            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($body, $creds['webhook_secret']),
+            'X-Webhook-Id' => $evId,
+        ]);
+        $res = WebhookController::handle($req);
+        paymos_lp_assert_same(200, $res->get_status(), "Non-transient HTTP {$code} must return HTTP 200.");
+        paymos_lp_assert_same('manual_review', $res->get_data()['status'] ?? null, "Non-transient HTTP {$code} must report manual_review.");
+        paymos_lp_assert_same(true, EventStore::has(1, $evId), "Non-transient HTTP {$code} must commit dedup.");
+        paymos_lp_assert_same(1, AttemptStore::findByInvoiceId(1, $invoiceId)['manual_review'] ?? null, "Non-transient HTTP {$code} must set manual_review=1.");
+        paymos_lp_assert_same(LP_ORDER_PENDING, $order->get_status(), "Non-transient HTTP {$code} must not complete order.");
+        paymos_lp_assert(count($order->get_notes()) >= 1, "Non-transient HTTP {$code} must append manual-review note.");
+
+        $replay = WebhookController::handle($req);
+        paymos_lp_assert_same(200, $replay->get_status(), "Replay after non-transient HTTP {$code} must return HTTP 200.");
+        paymos_lp_assert_same('duplicate', $replay->get_data()['status'] ?? null, "Replay after non-transient HTTP {$code} must be deduplicated.");
+    }
+
+    // 2. Transient 408 / 429 / 503 preserve HTTP 503 without committing dedup, and subsequent retry completes cleanly.
+    foreach ([408, 429, 503] as $idx => $transientCode) {
+        paymos_lp_test_reset();
+        $creds = paymos_lp_test_seed_credentials('live');
+        $orderId = 3600 + $idx;
+        $order = paymos_lp_test_create_order($orderId, '49.99', 'USD', LP_ORDER_PENDING);
+        $invoiceId = 'inv_lp_tr_' . $transientCode;
+        $externalId = 'lp_' . $orderId . '_1_ccddeeff55667788';
+        AttemptStore::create([
+            'blog_id' => 1,
+            'order_id' => $orderId,
+            'generation' => 1,
+            'environment' => 'live',
+            'project_id' => $creds['project_id'],
+            'invoice_id' => $invoiceId,
+            'external_order_id' => $externalId,
+            'amount' => '49.99',
+            'currency' => 'USD',
+            'checkout_url' => 'https://checkout.paymos.io/invoice/' . $invoiceId,
+            'status' => 'awaiting_payment',
+        ]);
+
+        $evId = 'evt_lp_transient_' . $transientCode;
+        $body = paymos_lp_test_build_webhook_payload(
+            $evId,
+            'invoice.paid',
+            $invoiceId,
+            $creds['project_id'],
+            'paid',
+            $externalId,
+            '49.99',
+            'USD',
+            false
+        );
+        $transientResponses = [];
+        for ($i = 0; $i < 4; $i++) {
+            $transientResponses[] = new \PaymosLearnPressVendor\Paymos\Http\HttpResponse(
+                $transientCode,
+                (string) json_encode([
+                    'type' => 'about:blank',
+                    'title' => 'Transient',
+                    'status' => $transientCode,
+                    'detail' => 'Retry later',
+                    'code' => 'unavailable',
+                ]),
+                ['retry-after' => '0']
+            );
+        }
+        paymos_lp_test_use_mock_transport($transientResponses);
+
+        $req = paymos_lp_test_rest_request('POST', '/paymos-learnpress/v1/webhook', $body, [
+            'X-Webhook-Signature' => paymos_lp_test_sign_webhook($body, $creds['webhook_secret']),
+            'X-Webhook-Id' => $evId,
+        ]);
+        $res = WebhookController::handle($req);
+        paymos_lp_assert_same(503, $res->get_status(), "Transient HTTP {$transientCode} must preserve HTTP 503.");
+        paymos_lp_assert_same(false, EventStore::has(1, $evId), "Transient HTTP {$transientCode} must NOT commit dedup.");
+        paymos_lp_assert_same(0, AttemptStore::findByInvoiceId(1, $invoiceId)['manual_review'] ?? null, "Transient HTTP {$transientCode} must NOT set manual_review.");
+
+        // Retry with HTTP 200 completes cleanly.
+        paymos_lp_test_use_mock_transport([
+            paymos_lp_test_json_response(
+                200,
+                paymos_lp_test_build_invoice_api_payload(
+                    $invoiceId,
+                    $creds['project_id'],
+                    'paid',
+                    $externalId,
+                    '49.99',
+                    'USD',
+                    false
+                )
+            ),
+        ]);
+        $okRes = WebhookController::handle($req);
+        paymos_lp_assert_same(200, $okRes->get_status(), "Retry after HTTP {$transientCode} must succeed.");
+        paymos_lp_assert_same(LP_ORDER_COMPLETED, $order->get_status(), "Retry after HTTP {$transientCode} must complete order.");
     }
 }

@@ -45,6 +45,7 @@ final class RefundStore
             '%s', '%d', '%s', '%s',
         ];
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom refund table insert.
         $inserted = $wpdb->insert($table, $data, $formats);
         if ($inserted === false) {
             throw new \RuntimeException('Failed to insert Paymos LearnPress refund record.');
@@ -60,10 +61,8 @@ final class RefundStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare("SELECT * FROM {$table} WHERE id = %d LIMIT 1", $id),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom refund table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d LIMIT 1", $id), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -75,14 +74,8 @@ final class RefundStore
     {
         global $wpdb;
         $table = self::table();
-        $row = $wpdb->get_row(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND external_order_id = %s LIMIT 1",
-                $blogId,
-                $externalOrderId
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom refund table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND external_order_id = %s LIMIT 1", $blogId, $externalOrderId), self::arrayOutput());
 
         return is_array($row) ? self::normalizeRow($row) : null;
     }
@@ -94,14 +87,8 @@ final class RefundStore
     {
         global $wpdb;
         $table = self::table();
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY id DESC",
-                $blogId,
-                $orderId
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom refund table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d AND order_id = %d ORDER BY id DESC", $blogId, $orderId), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -114,14 +101,8 @@ final class RefundStore
         global $wpdb;
         $table = self::table();
         $safeLimit = max(1, min(200, $limit));
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE blog_id = %d ORDER BY id DESC LIMIT %d",
-                $blogId,
-                $safeLimit
-            ),
-            self::arrayOutput()
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom refund table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE blog_id = %d ORDER BY id DESC LIMIT %d", $blogId, $safeLimit), self::arrayOutput());
 
         return is_array($rows) ? array_map([self::class, 'normalizeRow'], $rows) : [];
     }
@@ -130,14 +111,8 @@ final class RefundStore
     {
         global $wpdb;
         $table = self::table();
-        $found = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT id FROM {$table} WHERE blog_id = %d AND order_id = %d AND mode = %s AND status IN ('intent', 'created', 'processing', 'completed') LIMIT 1",
-                $blogId,
-                $orderId,
-                $mode
-            )
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom refund table identifier derives solely from $wpdb->prefix; uncached transactional read is required.
+        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE blog_id = %d AND order_id = %d AND mode = %s AND status IN ('intent', 'created', 'processing', 'completed') LIMIT 1", $blogId, $orderId, $mode));
 
         return $found !== null && $found !== false && $found !== '';
     }
@@ -170,6 +145,7 @@ final class RefundStore
             $formats[] = '%s';
         }
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom refund table update.
         $updated = $wpdb->update(
             self::table(),
             $fields,
@@ -184,6 +160,7 @@ final class RefundStore
     public static function updateStatus(int $id, string $status): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom refund table update.
         $updated = $wpdb->update(
             self::table(),
             [
@@ -201,6 +178,7 @@ final class RefundStore
     public static function markProjected(int $id): bool
     {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom refund table update.
         $updated = $wpdb->update(
             self::table(),
             [
